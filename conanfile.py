@@ -1,28 +1,25 @@
-from conans import ConanFile
-from conan.tools.cmake import CMakeDeps, CMake, CMakeToolchain
-from conans.tools import save, load
-import os
 import pathlib
-import subprocess
-from rules_support import PluginBranchInfo
-from conans import tools
 import shutil
+import subprocess
+
+from conan.tools.cmake import CMake, CMakeToolchain
+from conans import ConanFile
+from conans.tools import load, save
+from rules_support import PluginBranchInfo
 
 class GradientSurferTransformationPluginConan(ConanFile):
-    """Class to package ImageLoaderPlugin using conan
+    """Build and package the GradientSurfer transformation plugin.
 
-    Packages both RELEASE and DEBUG.
-    Uses rules_support (github.com/ManiVaultStudio/rulessupport) to derive
-    versioninfo based on the branch naming convention
-    as described in https://github.com/ManiVaultStudio/core/wiki/Branch-naming-rules
+    The version and required ManiVault core branch are derived from the
+    repository branch naming convention through rulessupport.
     """
 
     name = "GradientSurferTransformationPlugin"
-    description = """Plugins for displaying GradientSurferTransformationPlugin in ManiVaultStudio."""
-    topics = ("hdps", "plugin", "image data", "loading")
+    description = "Data preparation transformations for ManiVault point and cluster datasets."
+    topics = ("manivault", "plugin", "data transformation", "points", "clusters")
     url = "https://github.com/ManiVaultStudio/GradientSurferTransformationPlugin"
     author = "B. van Lew b.van_lew@lumc.nl"  # conan recipe author
-    license = "MIT"
+    license = "LGPL-3.0-only"
 
     short_paths = True
     generators = "CMakeDeps"
@@ -66,13 +63,6 @@ class GradientSurferTransformationPluginConan(ConanFile):
         branch_info = PluginBranchInfo(self.__get_git_path())
         print(f"Core requirement {branch_info.core_requirement}")
         self.requires(branch_info.core_requirement)
-
-    def configure(self):
-        pass
-
-    def system_requirements(self):
-        #  May be needed for macOS or Linux
-        pass
 
     def config_options(self):
         if self.settings.os == "Windows":
@@ -140,7 +130,7 @@ class GradientSurferTransformationPluginConan(ConanFile):
             print("Copying PDBs...")
             pdb_dest = pathlib.Path(package_dir, "RelWithDebInfo", "PDBs")
             pdb_dest.mkdir()
-            pdb_files = pdb_files = [p for p in pathlib.Path(self.build_folder).rglob('*') if p.is_file() and p.suffix.lower() == '.pdb']
+            pdb_files = [p for p in pathlib.Path(self.build_folder).rglob('*') if p.is_file() and p.suffix.lower() == '.pdb']
             print("PDB(s): ", pdb_files)
             for pfile in pdb_files:
                 shutil.copy(pfile, pdb_dest)

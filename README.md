@@ -15,7 +15,7 @@ The implementation includes point subsampling, cluster-balanced subsampling, row
 
 ## Build
 
-Build with CMake 3.22+ in a ManiVault development environment with Qt 6 Widgets, WebEngineWidgets, and Concurrent, plus ManiVault Core, PointData, and ClusterData. The target requests C++20.
+Build with CMake 3.22+ in a ManiVault development environment with Qt 6 Widgets, Network, WebEngineWidgets, and Concurrent, plus ManiVault Core, PointData, and ClusterData. ManiVault headers use these Qt modules. The target requests C++20.
 
 ```powershell
 cmake -S . -B build -DManiVault_INSTALL_DIR="C:/Path/To/ManiVault"

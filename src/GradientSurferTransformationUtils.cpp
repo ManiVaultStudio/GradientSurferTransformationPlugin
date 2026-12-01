@@ -1,5 +1,9 @@
 #include "GradientSurferTransformationUtils.h"
 
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+
 #ifdef _WIN32
 #include <windows.h>
 #undef max
@@ -13,19 +17,8 @@
 #endif
 
 
-FunctionTimer::FunctionTimer(const QString& functionName)
-    : _functionName(functionName)
+RamInfo getSystemRamInfo()
 {
-    _timer.start();
-}
-
-FunctionTimer::~FunctionTimer()
-{
-    qDebug() << _functionName << "took"
-             << _timer.elapsed() / 1000.0 << "seconds";
-}
-
-RamInfo getSystemRamInfo() {
     RamInfo info{ 0, 0 };
 #ifdef _WIN32
     MEMORYSTATUSEX statex;
@@ -62,18 +55,22 @@ RamInfo getSystemRamInfo() {
     return info;
 }
 
-void normalizeVector(std::vector<float>& data, const std::string& method, float minVal, float maxVal, float norm, float mean, float stddev, float maxAbs, float scale) {
+void normalizeVector(std::vector<float>& data, const std::string& method, float minVal, float maxVal, float norm, float mean, float stddev, float maxAbs, float scale)
+{
+    if (data.empty())
+        return;
+
     if (method == "L2") {
         if (norm < 1e-8f) norm = 1.0f;
         for (float& v : data) v /= norm;
     }
     else if (method == "L1") {
-        if (norm < 1e-8f) norm = 1.0f;
-        for (float& v : data) v /= norm;
+        const float divisor = norm < 1e-8f ? 1.0f : norm;
+        for (float& v : data) v /= divisor;
     }
     else if (method == "Max") {
-        if (norm < 1e-8f) norm = 1.0f;
-        for (float& v : data) v /= norm;
+        const float divisor = std::abs(maxVal) < 1e-8f ? 1.0f : maxVal;
+        for (float& v : data) v /= divisor;
     }
     else if (method == "Z-Score") {
         if (stddev < 1e-8f) stddev = 1.0f;

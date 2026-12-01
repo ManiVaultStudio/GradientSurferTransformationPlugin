@@ -2,25 +2,38 @@
 #include "GradientSurferTransformationDialogs.h"
 #include "GradientSurferTransformationUtils.h"
 
-#include <QDebug>
-#include <QtCore>
-#include <QElapsedTimer>
-#include <QtConcurrent>
-#include <cmath>
-#include<QInputDialog>
 #include <QApplication>
+#include <QDebug>
+#include <QDialog>
+#include <QIcon>
+#include <QMap>
+#include <QPair>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <new>
+#include <numeric>
+#include <random>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 
 Q_PLUGIN_METADATA(IID "studio.manivault.GradientSurferTransformationPlugin")
 
 using namespace mv;
-using namespace mv::util;
 
-GradientSurferTransformationPlugin::GradientSurferTransformationPlugin(const PluginFactory* factory) :
-    TransformationPlugin(factory),
-    _datasetNameSelection(""),
-    _splitNameSelection(""),
-    _transformationType(""),
+GradientSurferTransformationPlugin::GradientSurferTransformationPlugin(const mv::plugin::PluginFactory* factory) :
+    mv::plugin::TransformationPlugin(factory),
     _transformationNumber(-1)
 {
     qApp->setStyleSheet("QToolTip { color: black; background: #ffffe1; border: 1px solid black; }");
@@ -46,7 +59,6 @@ void GradientSurferTransformationPlugin::transformPoint()
         datasetTask.setFinished();
         return;
     }
-    qDebug() << "pointsValid2";
     datasetTask.setName("Transforming");
     datasetTask.setRunning();
 
@@ -55,9 +67,6 @@ void GradientSurferTransformationPlugin::transformPoint()
         .arg(points->getGuiName(), _datasetNameSelection, _splitNameSelection)
     );
     createDatasetsPointSplit(points, datasetTask);
-
-    qDebug() << "Transforming dataset";
-
 }
 void GradientSurferTransformationPlugin::transformSubsampleByPoints()
 {
@@ -86,6 +95,13 @@ void GradientSurferTransformationPlugin::transformSubsampleByPoints()
 
     // Subsample indices from the whole point dataset (not clusters)
     int numPoints = points->getNumPoints();
+    if (numPoints <= 0) {
+        datasetTask.setProgressDescription("Cannot subsample an empty point dataset.");
+        datasetTask.setProgress(1.0f);
+        datasetTask.setFinished();
+        return;
+    }
+
     int n_subsample = std::max(1, static_cast<int>(std::round(numPoints * percent / 100.0)));
 
     std::vector<std::seed_seq::result_type> allIndices(numPoints);
@@ -480,7 +496,6 @@ void GradientSurferTransformationPlugin::transformAddDummyClusterDataset()
     mv::DatasetTask& datasetTask = points->getTask();
     datasetTask.setName("Transforming");
     datasetTask.setProgressDescription(QString("Adding dummy cluster dataset."));
-    qDebug() << "Transforming dataset";
     addDummyClusterDataset(points, datasetTask);
 }
 
@@ -498,7 +513,6 @@ void GradientSurferTransformationPlugin::transformDimensionRemove()
 
 
     datasetTask.setProgressDescription(QString("Removing dimensions."));
-    qDebug() << "Transforming dataset";
 
     removeDimensions(points, datasetTask);
 
@@ -614,7 +628,6 @@ void GradientSurferTransformationPlugin::transformMultiDatasetPointMerge()
         .arg(toDataset->getGuiName(), fromDataset->getGuiName())
     );
 
-    qDebug() << "Transforming dataset";
 
     int numPointsTo = toDataset->getNumPoints();
     int numPointsFrom = fromDataset->getNumPoints();
@@ -639,9 +652,6 @@ void GradientSurferTransformationPlugin::transformMultiDatasetPointMerge()
             if (!clusterName.isEmpty()) {
                 if (indices.size() == 1) {
                     fromClusterNameToIndex[clusterName] = indices[0];
-                }
-                else {
-                    //qWarning() << "Cluster" << clusterName << "in 'from' dataset has" << indices.size() << "points. Only singleton clusters are supported for merging.";
                 }
             }
         }
@@ -818,9 +828,6 @@ void GradientSurferTransformationPlugin::transformMultiDatasetPointMerge()
     datasetTask.setProgressDescription("Merging complete for current datasets");
     datasetTask.setProgress(1.0f);
     datasetTask.setFinished();
-
-    qDebug() << "Merging complete for current datasets";
-    qDebug() << "Transforming dataset finished";
 }
 
 void GradientSurferTransformationPlugin::transformMultiDatasetRowNormalize()
@@ -839,8 +846,11 @@ void GradientSurferTransformationPlugin::transformMultiDatasetRowNormalize()
     bool inplace = dialog.isInplace();
     QString dtype = dialog.selectedDataType();
 
-    int totalNumRows = 0;
-    int totalNumCols = 0;
+    int largestDatasetRows = 0;
+    int largestDatasetColumns = 0;
+    std::uint64_t largestDatasetBytes = 0;
+    std::uint64_t totalDatasetBytes = 0;
+    constexpr std::uint64_t maxByteCount = std::numeric_limits<std::uint64_t>::max();
     float globalMin = std::numeric_limits<float>::max();
     float globalMax = std::numeric_limits<float>::lowest();
     float norm = 0.0f;
@@ -853,22 +863,36 @@ void GradientSurferTransformationPlugin::transformMultiDatasetRowNormalize()
     for (const mv::Dataset<Points>& child : getInputDatasets()) {
         if (!child.isValid())
             continue;
-        totalNumRows += child->getNumPoints();
-        totalNumCols += child->getNumDimensions();
-        size_t childCount = child->getNumPoints() * child->getNumDimensions();
+        const int datasetRows = child->getNumPoints();
+        const int datasetColumns = child->getNumDimensions();
+        const std::uint64_t datasetBytes = static_cast<std::uint64_t>(datasetRows) * static_cast<std::uint64_t>(datasetColumns) * sizeof(float);
+        if (datasetBytes > maxByteCount - totalDatasetBytes)
+            totalDatasetBytes = maxByteCount;
+        else
+            totalDatasetBytes += datasetBytes;
+        if (datasetBytes > largestDatasetBytes) {
+            largestDatasetBytes = datasetBytes;
+            largestDatasetRows = datasetRows;
+            largestDatasetColumns = datasetColumns;
+        }
+        const std::size_t childCount = static_cast<std::size_t>(datasetRows) * static_cast<std::size_t>(datasetColumns);
         for (size_t i = 0; i < childCount; ++i) {
             float value = child->getValueAt(i);
             if (value < globalMin) globalMin = value;
             if (value > globalMax) globalMax = value;
             if (std::abs(value) > maxAbs) maxAbs = std::abs(value);
-            norm += value * value;
+            if (method == "L1")
+                norm += std::abs(value);
+            else
+                norm += value * value;
             mean += value;
             ++totalCount;
         }
     }
 
     if (totalCount > 0) {
-        norm = std::sqrt(norm);
+        if (method != "L1")
+            norm = std::sqrt(norm);
         mean /= static_cast<float>(totalCount);
 
         // Compute standard deviation
@@ -876,7 +900,7 @@ void GradientSurferTransformationPlugin::transformMultiDatasetRowNormalize()
         for (const mv::Dataset<Points>& child : getInputDatasets()) {
             if (!child.isValid())
                 continue;
-            size_t childCount = child->getNumPoints() * child->getNumDimensions();
+            const std::size_t childCount = static_cast<std::size_t>(child->getNumPoints()) * static_cast<std::size_t>(child->getNumDimensions());
             for (size_t i = 0; i < childCount; ++i) {
                 float value = child->getValueAt(i);
                 sumSq += (value - mean) * (value - mean);
@@ -904,28 +928,41 @@ void GradientSurferTransformationPlugin::transformMultiDatasetRowNormalize()
         }
     }
 
-    int x = 2;
-    RamInfo ram = getSystemRamInfo();
-    std::uint64_t freeRam = ram.available;
-    std::uint64_t totalRam = ram.total;
-    std::uint64_t occupiedRam = (ram.total > ram.available) ? (ram.total - ram.available) : 0;
+    // Reserve half of the reported free memory for the rest of the application.
+    constexpr std::uint64_t memorySafetyFactor = 2;
+    const RamInfo ram = getSystemRamInfo();
+    const std::uint64_t freeRam = ram.available;
+    const std::uint64_t totalRam = ram.total;
+    const std::uint64_t occupiedRam = (totalRam > freeRam) ? (totalRam - freeRam) : 0;
     constexpr double bytesPerGB = 1024.0 * 1024.0 * 1024.0;
-    double freeRamGB = static_cast<double>(freeRam) / bytesPerGB;
-    double totalRamGB = static_cast<double>(totalRam) / bytesPerGB;
-    double occupiedRamGB = static_cast<double>(occupiedRam) / bytesPerGB;
+    const double freeRamGB = static_cast<double>(freeRam) / bytesPerGB;
+    const double totalRamGB = static_cast<double>(totalRam) / bytesPerGB;
+    const double occupiedRamGB = static_cast<double>(occupiedRam) / bytesPerGB;
     qInfo() << "Available RAM:" << QString::number(freeRamGB, 'f', 2) << "GB,"
         << "Total RAM:" << QString::number(totalRamGB, 'f', 2) << "GB,"
         << "Occupied RAM:" << QString::number(occupiedRamGB, 'f', 2) << "GB";
-    constexpr uint64_t bytesPerFloat = 4ULL;
-    uint64_t requiredBytes = static_cast<uint64_t>(totalNumRows) * static_cast<uint64_t>(totalNumCols) * bytesPerFloat;
-    double requiredGB = static_cast<double>(requiredBytes) / bytesPerGB;
+    // Include output copies when creating datasets and the largest temporary float buffer.
+    const std::uint64_t outputBytes = inplace ? largestDatasetBytes : totalDatasetBytes;
+    const std::uint64_t estimatedWorkingSetBytes = largestDatasetBytes > maxByteCount - outputBytes
+        ? maxByteCount
+        : outputBytes + largestDatasetBytes;
+    const double requiredGB = static_cast<double>(estimatedWorkingSetBytes) / bytesPerGB;
 
-    if (freeRam <= 0 || requiredBytes > (freeRam / x)) {
-        qWarning() << "Dataset too large to process compute data ranges:"
-            << "numRows:" << totalNumRows
-            << "numCols:" << totalNumCols
-            << "Applying default range due to RAM threshold."
-            << "Dataset requires at least" << QString::number(requiredGB, 'f', 2) << "GB memory.";
+    if (estimatedWorkingSetBytes > (freeRam / memorySafetyFactor)) {
+        qWarning() << "Estimated working set exceeds the available memory threshold for normalization:"
+            << "numRows:" << largestDatasetRows
+            << "numCols:" << largestDatasetColumns
+            << "Estimated working set:" << QString::number(requiredGB, 'f', 2) << "GB.";
+        for (const auto& dataset : allDatasetsForNormalization) {
+            mv::Dataset<Points> points(dataset);
+            if (!points.isValid())
+                continue;
+
+            mv::DatasetTask& datasetTask = points->getTask();
+            datasetTask.setProgressDescription("Normalization stopped because the estimated working set exceeds the available memory threshold.");
+            datasetTask.setProgress(1.0f);
+            datasetTask.setFinished();
+        }
         return;
     }
     for (mv::Dataset<Points> points : getInputDatasets()) {
@@ -938,12 +975,11 @@ void GradientSurferTransformationPlugin::transformMultiDatasetRowNormalize()
         mv::DatasetTask& datasetTask = points->getTask();
         datasetTask.setName("Transforming dataset: " + points->getGuiName());
         datasetTask.setRunning();
-        std::vector<float> data(numPoints * numDims);
+        std::vector<float> data(static_cast<std::size_t>(numPoints) * static_cast<std::size_t>(numDims));
         std::vector<int> dimensionIndices;
         for (int i = 0; i < numDims; i++)
             dimensionIndices.push_back(i);
         points->populateDataForDimensions(data, dimensionIndices);
-        //qInfo() << "Normalizing "+points->getGuiName();
         normalizeVector(data, method.toStdString(), globalMin, globalMax, norm, mean, stddev, maxAbs, scale);
 
         if (dtype == "bfloat16") {
@@ -1000,7 +1036,6 @@ void GradientSurferTransformationPlugin::transformRowNormalize()
 
 
     datasetTask.setProgressDescription(QString("Normalizing rows."));
-    qDebug() << "Transforming dataset";
 
     normalizeRows(points, datasetTask);
 
@@ -1018,7 +1053,6 @@ void GradientSurferTransformationPlugin::transformRemoveZeroColumns()
     datasetTask.setName("Transforming");
 
     datasetTask.setProgressDescription(QString("Removing zero columns."));
-    qDebug() << "Transforming dataset";
     removeZeroColumns(points, datasetTask);
 
 }
@@ -1117,7 +1151,6 @@ void GradientSurferTransformationPlugin::copyDataset(
     datasetTask.setProgressDescription("Dataset copy complete");
     datasetTask.setProgress(1.0f);
     datasetTask.setFinished();
-    qDebug() << "Dataset copy complete";
 }
 void GradientSurferTransformationPlugin::transformCopyMultipleDatasets()
 {
@@ -1158,7 +1191,7 @@ void GradientSurferTransformationPlugin::removeZeroColumns(mv::Dataset<Points>& 
             dimensionNames << d;
     }
     // Step 2: Show dialog (no dimension selection, always all)
-    RemoveZeroColumnsDialog dialog; // FIX: Remove parentheses to avoid "most vexing parse"
+    RemoveZeroColumnsDialog dialog;
     if (dialog.exec() != QDialog::Accepted) {
         datasetTask.setProgressDescription("Zero column removal cancelled by user");
         datasetTask.setProgress(1.0f);
@@ -1259,8 +1292,6 @@ void GradientSurferTransformationPlugin::removeZeroColumns(mv::Dataset<Points>& 
     datasetTask.setProgress(1.0f);
     datasetTask.setFinished();
 
-    qDebug() << "Zero column removal complete";
-    qDebug() << "Transforming dataset finished";
 }
 
 void GradientSurferTransformationPlugin::transformCluster()
@@ -1274,16 +1305,13 @@ void GradientSurferTransformationPlugin::transformCluster()
     mv::DatasetTask& datasetTask = points->getTask();
 
     datasetTask.setName("Transforming");
-    //datasetTask.setRunning();
 
     if (_datasetNameSelection.isEmpty() || _splitNameSelection.isEmpty())
     {
         datasetTask.setProgressDescription("No transformation selected");
-        //datasetTask.setFinished();
         return;
     }
     datasetTask.setProgressDescription(QString("Splitting %1 based on %2 and cluster %3").arg(points->getGuiName(), _datasetNameSelection, _splitNameSelection));
-    qDebug() << "Transforming dataset";
     if (_splitNameSelection == "Substring")
     {
         createDatasetsSubstring(points, datasetTask);
@@ -1367,7 +1395,6 @@ void GradientSurferTransformationPlugin::createDatasetsSubstring(mv::Dataset<Poi
                 ++processedClusters;
                 datasetTask.setProgress(static_cast<float>(processedClusters) / totalClusters);
 
-                qDebug() << "Processing substring:" << substring;
             }
             break; // Only process the first matching cluster dataset
         }
@@ -1385,9 +1412,6 @@ void GradientSurferTransformationPlugin::createDatasetsSubstring(mv::Dataset<Poi
 
 void GradientSurferTransformationPlugin::createDatasetsMultInitCluster(mv::Dataset<Points>& points, mv::DatasetTask& datasetTask)
 {
-    // Timer for profiling function execution time
-    FunctionTimer timer(Q_FUNC_INFO);
-    qDebug() << "createDatasetsMultiInit: ENTER";
     _clustersSplitDataset = nullptr;
     _splitIndicesMap.clear();
     _splitIndices.clear();
@@ -1450,15 +1474,12 @@ void GradientSurferTransformationPlugin::createDatasetsMultInitCluster(mv::Datas
         }
     }
 
-    qDebug() << "createDatasetsMultiInit: EXIT";
-
     datasetTask.setProgress(1.0f);
     datasetTask.setFinished();
 }
 
 void GradientSurferTransformationPlugin::createDatasetsPointSplit(mv::Dataset<Points>& points, mv::DatasetTask& datasetTask)
 {
-    FunctionTimer timer(Q_FUNC_INFO);
     _pointsSplitDataset = nullptr;
     _splitIndicesMap.clear();
     _splitIndices.clear();
@@ -1502,22 +1523,6 @@ void GradientSurferTransformationPlugin::createDatasetsPointSplit(mv::Dataset<Po
                     }
                     QString mode = paramDialog.selectedMode();
                     float selectedValue = static_cast<float>(paramDialog.selectedValue());
-
-                    // Check if a value is actually selected (the dialog allows deselection)
-                    bool valueSelected = false;
-                    {
-                        // The dialog returns defaultValue if nothing is selected, but we can check if the selection matches default
-                        // or, more robustly, check if the value is in the list (since defaultValue is always in the list)
-                        // For now, we assume if the user didn't select, it returns defaultValue, which is always valid.
-                        valueSelected = true;
-                    }
-
-                    if (!valueSelected) {
-                        datasetTask.setProgressDescription("No value selected for transformation");
-                        datasetTask.setProgress(1.0f);
-                        datasetTask.setFinished();
-                        return;
-                    }
 
                     if (mode == "Extract by value") {
                         // Only extract points exactly equal to the selected value
@@ -1676,19 +1681,12 @@ void GradientSurferTransformationPlugin::normalizeRows(mv::Dataset<Points>& poin
         assert(data.size() == static_cast<size_t>(numPoints) * static_cast<size_t>(numDims));
         std::vector<float> row(numDims);
         assert(row.size() == static_cast<size_t>(numDims));
-        //qDebug() << "Starting row-wise normalization of" << numPoints << "rows and" << numDims << "dimensions.";
 
         for (int i = 0; i < numPoints; ++i)
         {
             auto src = data.begin() + static_cast<size_t>(i) * static_cast<size_t>(numDims);
 
-            // qdebug progress
-            /*if (i % 10000 == 0) {
-                float progress = static_cast<float>(i) / static_cast<float>(numPoints);
-                qDebug() << "Normalizing row" << i << "of" << numPoints << "(" << QString::number(progress * 100.0f, 'f', 2) << "% )";
-            }*/
-
-            // check
+            // Guard against inconsistent dimensions before copying this row.
             if (src + numDims > data.end()) {
                 qDebug() << "Bounds error at row" << i << " numDims=" << numDims;
                 break;
@@ -1700,7 +1698,9 @@ void GradientSurferTransformationPlugin::normalizeRows(mv::Dataset<Points>& poin
             float minVal = *std::min_element(row.begin(), row.end());
             float maxVal = *std::max_element(row.begin(), row.end());
             float mean = std::accumulate(row.begin(), row.end(), 0.0f) / numDims;
-            float norm = std::sqrt(std::inner_product(row.begin(), row.end(), row.begin(), 0.0f));
+            float norm = method == "L1"
+                ? std::accumulate(row.begin(), row.end(), 0.0f, [](float sum, float value) { return sum + std::abs(value); })
+                : std::sqrt(std::inner_product(row.begin(), row.end(), row.begin(), 0.0f));
             float maxAbs = *std::max_element(row.begin(), row.end(), [](float a, float b) { return std::abs(a) < std::abs(b); });
             float scale = maxVal - minVal;
             float stddev = 0.0f;
@@ -1712,7 +1712,6 @@ void GradientSurferTransformationPlugin::normalizeRows(mv::Dataset<Points>& poin
             std::copy(row.begin(), row.end(), src);
         }
 
-        //qDebug() << "Row-wise normalization complete";
     }
     else {
         // Global normalization
@@ -1797,8 +1796,6 @@ void GradientSurferTransformationPlugin::normalizeRows(mv::Dataset<Points>& poin
     datasetTask.setProgressDescription("Normalization complete");
     datasetTask.setProgress(1.0f);
     datasetTask.setFinished();
-
-    qDebug() << "Normalization complete";
 }
 
 void GradientSurferTransformationPlugin::addDummyClusterDataset(mv::Dataset<Points>& points, mv::DatasetTask& datasetTask)
@@ -1926,17 +1923,12 @@ void GradientSurferTransformationPlugin::removeDimensions(mv::Dataset<Points>& p
 
 void GradientSurferTransformationPlugin::createDatasetsSingleInitCluster(mv::Dataset<Points>& points, mv::DatasetTask& datasetTask)
 {
-    // Timer for profiling function execution time
-    FunctionTimer timer(Q_FUNC_INFO);
-    qDebug() << "createDatasetsInit: ENTER";
     _clustersSplitDataset = nullptr;
     _splitIndicesMap.clear();
     _splitIndices.clear();
     datasetTask.setRunning();
     datasetTask.setProgress(0.0f);
     datasetTask.setProgressDescription("Searching for selected cluster...");
-
-    bool foundClustersSplitData = false;
 
     for (const mv::Dataset<Clusters>& child : points->getChildren()) {
         if (child->getDataType() == ClusterType && child->getGuiName() == _datasetNameSelection) {
@@ -1948,7 +1940,6 @@ void GradientSurferTransformationPlugin::createDatasetsSingleInitCluster(mv::Dat
                     for (int i = 0; i < _splitIndices.size(); i++) {
                         _splitIndicesMap.insert({ _splitIndices[i], i });
                     }
-                    foundClustersSplitData = true;
                     break;
                 }
             }
@@ -1971,7 +1962,6 @@ void GradientSurferTransformationPlugin::createDatasetsSingleInitCluster(mv::Dat
     datasetTask.setProgress(0.5f);
     datasetTask.setProgressDescription(QString("Processing cluster: %1").arg(_splitNameSelection));
 
-    qDebug() << "createDatasetsInit: EXIT";
     createDatasets();
 
     datasetTask.setProgress(1.0f);
@@ -1981,9 +1971,8 @@ void GradientSurferTransformationPlugin::createDatasetsSingleInitCluster(mv::Dat
 
 void GradientSurferTransformationPlugin::setType(const QString& type)
 {
-    // Split by "=>"
+    // Decode the action descriptor into the selected operation and dataset options.
     QStringList transformationTypeExtract = type.split("==>");
-    _transformationType = transformationTypeExtract.first().trimmed();
 
     // Defensive: check if we have a right-hand side
     if (transformationTypeExtract.size() < 2) {
@@ -2011,7 +2000,7 @@ GradientSurferTransformationPluginFactory::GradientSurferTransformationPluginFac
 {
     setIconByName("barcode");
     getPluginMetadata().setDescription("GradientSurfer transformation plugin");
-    getPluginMetadata().setSummary("This GradientSurfer shows how to implement a basic data transformation plugin in ManiVault Studio.");
+    getPluginMetadata().setSummary("Provides data preparation operations for point and cluster datasets.");
     getPluginMetadata().setCopyrightHolder({ "BioVault (Biomedical Visual Analytics Unit LUMC - TU Delft)" });
     getPluginMetadata().setAuthors({
         });
@@ -2344,20 +2333,14 @@ mv::gui::PluginTriggerActions GradientSurferTransformationPluginFactory::getPlug
 
 void GradientSurferTransformationPlugin::createDatasets()
 {
-    // Timer for profiling function execution time
-    FunctionTimer timer(Q_FUNC_INFO);
-    qDebug() << "createDataLatest: ENTER";
-
     // List to keep track of datasets that need to be notified after processing
     mv::Datasets datasetsToNotify;
 
     // === Step 1: Process the main Points dataset ===
-    qDebug() << "Step 1 - Process main Points dataset";
 
     // Retrieve the main input Points dataset
     Dataset<Points> inputPointsDataset = getInputDataset<Points>();
     auto childDatasets = inputPointsDataset->getChildren();
-    qDebug() << "Number of child datasets =" << childDatasets.size();
 
     int numDimensions = inputPointsDataset->getNumDimensions();
     auto dimensionNames = inputPointsDataset->getDimensionNames();
@@ -2367,11 +2350,7 @@ void GradientSurferTransformationPlugin::createDatasets()
     std::iota(allDimensionIndices.begin(), allDimensionIndices.end(), 0);
 
     // Construct a descriptive name for the new dataset
-    QString newDatasetName =
-        //QString::number(_transformationNumber) +"." + 
-        inputPointsDataset->getGuiName() + "||"
-        //+ _datasetNameSelection + "/" 
-        + _splitNameSelection;
+    QString newDatasetName = inputPointsDataset->getGuiName() + "||" + _splitNameSelection;
     int groupID = inputPointsDataset->getGroupIndex();
     if (groupID >= 0) {
         groupID = 10 * groupID + _transformationNumber;
@@ -2390,35 +2369,18 @@ void GradientSurferTransformationPlugin::createDatasets()
         clusterPointsDataset->setGroupIndex(groupID);
     }
 
-    qDebug() << "Step 1 - Finished processing main Points dataset";
-
     // === Step 2: Process child datasets (Points and Clusters) ===
-    qDebug() << "Step 2 - Process child datasets";
 
-    int childIndex = 0;
     for (const Dataset<Clusters>& child : childDatasets) {
-        qDebug() << "Processing child" << childIndex
-            << "name:" << child->getGuiName()
-            << "type:" << child->getDataType().getTypeString();
-
         // If the child is a Points dataset, extract and create a corresponding subset
         if (child->getDataType() == PointType) {
             Dataset<Points> fullChildPoints = child->getFullDataset<Points>();
             if (!fullChildPoints.isValid()) {
-                ++childIndex;
                 continue;
             }
 
             // Create a new Points dataset for the child, as a subset of the cluster
-            /*Dataset<Points> childClusterPoints = mv::data().createDataset(
-                "Points",
-                clusterPointsDataset->getGuiName() + "/" + child->getGuiName(),
-                clusterPointsDataset
-            );*/
             Dataset<Points> childClusterPoints = mv::data().createDerivedDataset(
-                //clusterPointsDataset->getGuiName() + "/" + 
-                //QString::number(_transformationNumber) + "."+
-                //_splitNameSelection+"/" +
                 clusterPointsDataset->getGuiName() + "||" +
                 child->getGuiName(),
                 clusterPointsDataset
@@ -2437,24 +2399,17 @@ void GradientSurferTransformationPlugin::createDatasets()
             childClusterPoints->setData(childClusterData.data(), _splitIndices.size(), childNumDimensions);
             childClusterPoints->setDimensionNames(fullChildPoints->getDimensionNames());
             datasetsToNotify.push_back(childClusterPoints);
-
-            qDebug() << "Finished processing point-type child" << childIndex;
         }
         // If the child is a Clusters dataset, create a corresponding subset of clusters
         else if (child->getDataType() == ClusterType) {
-            qDebug() << "Processing cluster-type child" << childIndex;
             Dataset<Clusters> fullChildClusters = child->getFullDataset<Clusters>();
             if (!fullChildClusters.isValid()) {
-                ++childIndex;
                 continue;
             }
 
             // Create a new Clusters dataset for the child, as a subset of the cluster
             Dataset<Clusters> childClusterDataset = mv::data().createDataset(
                 "Cluster",
-                //clusterPointsDataset->getGuiName() + "/" +
-                //QString::number(_transformationNumber) + "." +
-                //_splitNameSelection + "/" +
                 clusterPointsDataset->getGuiName() + "||" +
                 child->getGuiName(),
                 clusterPointsDataset
@@ -2479,18 +2434,11 @@ void GradientSurferTransformationPlugin::createDatasets()
             }
 
             datasetsToNotify.push_back(childClusterDataset);
-
-            qDebug() << "Finished processing cluster-type child" << childIndex;
         }
-        ++childIndex;
     }
 
-    qDebug() << "Step 2 - Finished processing child datasets";
     // === Step 3: Notify all datasets that were created or modified ===
-    qDebug() << "Step 3 - Notify datasets";
     for (const auto& dataset : datasetsToNotify) {
         events().notifyDatasetDataChanged(dataset);
     }
-
-    qDebug() << "createDataLatest: EXIT";
 }

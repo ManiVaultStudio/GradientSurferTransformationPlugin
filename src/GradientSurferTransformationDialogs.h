@@ -1,39 +1,48 @@
 #pragma once
 
-#include <QDialog>
-#include <QVBoxLayout>
+#include <QAbstractItemView>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
-#include <QLabel>
-#include <QRadioButton>
-#include <QLineEdit>
-#include <QListWidget>
-#include <QCheckBox>
-#include <QGroupBox>
-#include <QPushButton>
-#include <QSet>
-#include <QStringList>
-#include <QFileDialog>
 #include <QFile>
+#include <QFileDialog>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QItemSelectionModel>
+#include <QLabel>
+#include <QLineEdit>
+#include <QList>
+#include <QListWidget>
+#include <QMap>
+#include <QMessageBox>
+#include <QPair>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QSet>
+#include <QString>
+#include <QStringList>
 #include <QTextStream>
 #include <QTableWidget>
-#include <QHeaderView>
-#include <QMessageBox>
+#include <QVBoxLayout>
 
+#include <algorithm>
+
+/** Dataset and cluster identifiers shown by the multi-dataset merge dialog. */
 struct DatasetClusterOptions {
     QString datasetName;
     QString datasetId;
     QList<QPair<QString, QString>> clusterPrimaryKeyOptions; 
 };
 
+/** Selects a comparison mode and threshold for splitting point values. */
 class TransformationParamDialog : public QDialog {
     Q_OBJECT
 public:
     TransformationParamDialog(float minValue, float maxValue, float defaultValue, const QSet<float>& exampleValues, QWidget* parent = nullptr)
         : QDialog(parent)
-        , _minValue(minValue)
-        , _maxValue(maxValue)
         , _defaultValue(defaultValue)
     {
         setWindowTitle("Transformation Parameters");
@@ -139,10 +148,10 @@ private:
     QListWidget* valueList;
     QPushButton* deselectButton;
     QLabel* infoLabel;
-    float _minValue, _maxValue, _defaultValue;
+    float _defaultValue;
 };
 
-// Custom dialog for removing dimensions with multi-select, search, radio buttons, and file import
+/** Collects dimension names to remove, with search and optional file import. */
 class RemoveDimensionsDialog : public QDialog {
     Q_OBJECT
 public:
@@ -307,7 +316,7 @@ private:
     QRadioButton* floatRadio;
 };
 
-// --- Update NormalizeRowsDialog: add Z-Score, Min-Max, Decimal Scaling ---
+/** Selects the normalization method for a point dataset. */
 class NormalizeRowsDialog : public QDialog {
     Q_OBJECT
 public:
@@ -321,7 +330,6 @@ public:
 
         layout->addWidget(new QLabel("Normalization method:"));
         methodCombo = new QComboBox(this);
-        //linear
         methodCombo->addItem("L2 (Euclidean)");
         methodCombo->addItem("L1 (Manhattan)");
         methodCombo->addItem("Max");
@@ -331,7 +339,6 @@ public:
         methodCombo->addItem("Mean");
         methodCombo->addItem("UnitRange");
         methodCombo->addItem("Binarize");
-        //non linear
         methodCombo->addItem("Z-Score");
         methodCombo->addItem("Z-Score-RowWise");
         methodCombo->addItem("Log1p");
@@ -371,7 +378,15 @@ public:
         layout->addWidget(buttonBox);
     }
 
-    QString selectedMethod() const { return methodCombo->currentText(); }
+    /** Returns the method key expected by the normalization implementation. */
+    QString selectedMethod() const {
+        const QString label = methodCombo->currentText();
+        if (label == "L2 (Euclidean)")
+            return "L2";
+        if (label == "L1 (Manhattan)")
+            return "L1";
+        return label;
+    }
     bool isInplace() const { return inplaceRadio->isChecked(); }
     QString selectedDataType() const {
         if (bfloat16Radio->isChecked()) return "bfloat16";
@@ -386,6 +401,7 @@ private:
     QRadioButton* floatRadio;
 };
 
+/** Selects the output mode and data type for zero-column removal. */
 class RemoveZeroColumnsDialog : public QDialog {
     Q_OBJECT
 public:
@@ -431,6 +447,7 @@ private:
     QRadioButton* floatRadio;
 };
 
+/** Selects whether copied point datasets include their children and data type. */
 class CopyDatasetsDialog : public QDialog {
     Q_OBJECT
 public:
@@ -477,6 +494,7 @@ private:
     QRadioButton* floatRadio;
 };
 
+/** Collects cluster-name substrings used to create point subsets. */
 class ExtractByClusterSubstringDialog : public QDialog {
     Q_OBJECT
 public:
@@ -589,6 +607,7 @@ private:
     QRadioButton* floatRadio;
 };
 
+/** Selects the point datasets, cluster keys, and columns used for a merge. */
 class MergingRowsDialog : public QDialog {
     Q_OBJECT
 public:
@@ -738,7 +757,6 @@ public:
         return "float";
     }
     bool keepBothColumns() const { return keepBothRadio->isChecked(); }
-    bool keepFromColumnsOnly() const { return keepFromRadio->isChecked(); }
 
 private:
     QRadioButton* toRadio1;
@@ -756,6 +774,7 @@ private:
     QRadioButton* keepFromRadio;
 };
 
+/** Selects a cluster dataset and sampling options for cluster-balanced output. */
 class SubsampleByClusterDialog : public QDialog {
     Q_OBJECT
 public:
@@ -770,10 +789,6 @@ public:
         for (const auto& name : guinames)
             clusterCombo->addItem(name);
         layout->addWidget(clusterCombo);
-
-        connect(clusterCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
-            emit clusterDatasetChanged(clusterCombo->currentText());
-            });
 
         layout->addWidget(new QLabel("Subsample percent (0-100):"));
         percentSpin = new QDoubleSpinBox(this);
@@ -819,9 +834,6 @@ public:
         return "float";
     }
 
-signals:
-    void clusterDatasetChanged(const QString& datasetName);
-
 private:
     QComboBox* clusterCombo;
     QDoubleSpinBox* percentSpin;
@@ -832,6 +844,7 @@ private:
 };
 
 
+/** Selects sampling options for a point dataset. */
 class SubsampleByPointsDialog : public QDialog {
     Q_OBJECT
 public:
@@ -890,6 +903,7 @@ private:
     QRadioButton* floatRadio;
 };
 
+/** Builds cell-type name mappings and chooses which cluster datasets receive them. */
 class CellTypesReplaceDialog : public QDialog {
     Q_OBJECT
 public:
@@ -1067,7 +1081,6 @@ private slots:
                 headers << QString("Column %1").arg(i + 1);
         }
         _parsedRows = rows;
-        _parsedHeaders = headers;
 
         beforeColCombo->blockSignals(true);
         afterColCombo->blockSignals(true);
@@ -1158,7 +1171,6 @@ private:
 
     // Parsed CSV state
     QList<QStringList> _parsedRows;
-    QStringList        _parsedHeaders;
 
     QRadioButton* scopeThisOnly;
     QRadioButton* scopeSiblings;
