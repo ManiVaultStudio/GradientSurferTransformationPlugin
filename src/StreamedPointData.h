@@ -39,9 +39,32 @@ inline float readValue(const PointDataAccessView& view, const std::uint64_t row)
     default: throw std::invalid_argument("Unsupported point-data element type");
     }
 }
+
+/** Copies one logical column through the point-data streaming visitor. */
+template<typename PointDataset, typename ResultContainer>
+void copyColumn(const PointDataset& points, ResultContainer& output, const int dimension)
+{
+    if (!points.isValid())
+        throw std::invalid_argument("Cannot read an invalid point dataset");
+    if (dimension < 0 || static_cast<std::uint64_t>(dimension) >= points->getNumDimensions())
+        throw std::out_of_range("Requested point-data dimension is outside the dataset");
+
+    const auto rowCount = static_cast<std::size_t>(points->getNumPoints());
+    output.resize(rowCount);
+    std::size_t outputRow = 0;
+    points->visitColumns(static_cast<std::uint64_t>(dimension), 1, [&](const PointDataAccessView& view) {
+        if (view.columns != 1 || outputRow > rowCount || view.rows > rowCount - outputRow)
+            throw std::runtime_error("Point-data column visitor returned an invalid shape");
+        for (std::uint64_t row = 0; row < view.rows; ++row)
+            output[outputRow++] = static_cast<typename ResultContainer::value_type>(readValue(view, row));
+    });
+    if (outputRow != rowCount)
+        throw std::runtime_error("Point-data column visitor returned an unexpected row count");
+}
+
 /** Copies selected dimensions in point-major order through the column API. */
 template<typename PointDataset, typename ResultContainer, typename Dimensions>
-void populateDataForDimensions(const PointDataset& points, ResultContainer& output, const Dimensions& dimensions)
+void copyDataForDimensions(const PointDataset& points, ResultContainer& output, const Dimensions& dimensions)
 {
     if (!points.isValid())
         throw std::invalid_argument("Cannot read an invalid point dataset");
@@ -54,20 +77,26 @@ void populateDataForDimensions(const PointDataset& points, ResultContainer& outp
     if (output.size() < valueCount)
         throw std::invalid_argument("Point-data output buffer is too small");
 
-    std::vector<float> column(rowCount);
     for (std::size_t columnIndex = 0; columnIndex < columnCount; ++columnIndex) {
         const auto dimension = static_cast<int>(dimensions[columnIndex]);
-        points->extractDataForDimension(column, dimension);
-        if (column.size() != rowCount)
-            throw std::runtime_error("Point-data column extraction returned an unexpected row count");
-        for (std::size_t row = 0; row < rowCount; ++row)
-            output[row * columnCount + columnIndex] = static_cast<typename ResultContainer::value_type>(column[row]);
+        if (dimension < 0 || static_cast<std::uint64_t>(dimension) >= points->getNumDimensions())
+            throw std::out_of_range("Requested point-data dimension is outside the dataset");
+
+        std::size_t outputRow = 0;
+        points->visitColumns(static_cast<std::uint64_t>(dimension), 1, [&](const PointDataAccessView& view) {
+            if (view.columns != 1 || outputRow > rowCount || view.rows > rowCount - outputRow)
+                throw std::runtime_error("Point-data column visitor returned an invalid shape");
+            for (std::uint64_t row = 0; row < view.rows; ++row)
+                output[outputRow++ * columnCount + columnIndex] = static_cast<typename ResultContainer::value_type>(readValue(view, row));
+        });
+        if (outputRow != rowCount)
+            throw std::runtime_error("Point-data column visitor returned an unexpected row count");
     }
 }
 
-/** Preserves the legacy selected-row overload's raw PointData row semantics. */
+/** Uses raw PointData row IDs supplied by existing plugin selection logic. */
 template<typename PointDataset, typename ResultContainer, typename Dimensions, typename Rows>
-void populateDataForDimensions(const PointDataset& points, ResultContainer& output, const Dimensions& dimensions, const Rows& rows)
+void copyDataForDimensions(const PointDataset& points, ResultContainer& output, const Dimensions& dimensions, const Rows& rows)
 {
     if (!points.isValid())
         throw std::invalid_argument("Cannot read an invalid point dataset");
