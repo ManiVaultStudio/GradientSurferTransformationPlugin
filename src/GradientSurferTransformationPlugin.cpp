@@ -1,32 +1,55 @@
 #include "GradientSurferTransformationPlugin.h"
+#include "StreamedPointData.h"
+
 #include "GradientSurferTransformationDialogs.h"
+
 #include "GradientSurferTransformationUtils.h"
 
 #include <QApplication>
+
 #include <QDebug>
+
 #include <QDialog>
+
 #include <QIcon>
+
 #include <QMap>
+
 #include <QPair>
+
 #include <QSet>
+
 #include <QString>
+
 #include <QStringList>
+
 #include <QVector>
 
 #include <algorithm>
-#include <cassert>
-#include <cmath>
-#include <cstddef>
-#include <cstdint>
-#include <limits>
-#include <map>
-#include <new>
-#include <numeric>
-#include <random>
-#include <unordered_map>
-#include <utility>
-#include <vector>
 
+#include <cassert>
+
+#include <cmath>
+
+#include <cstddef>
+
+#include <cstdint>
+
+#include <limits>
+
+#include <map>
+
+#include <new>
+
+#include <numeric>
+
+#include <random>
+
+#include <unordered_map>
+
+#include <utility>
+
+#include <vector>
 
 Q_PLUGIN_METADATA(IID "studio.manivault.GradientSurferTransformationPlugin")
 
@@ -126,7 +149,7 @@ void GradientSurferTransformationPlugin::transformSubsampleByPoints()
     std::iota(dimIndices.begin(), dimIndices.end(), 0);
 
     std::vector<float> subsampleData(subsampleIndices.size() * numDims);
-    points->populateDataForDimensions(subsampleData, dimIndices, subsampleIndices);
+    gradient_surfer_transformation::streaming::populateDataForDimensions(points, subsampleData, dimIndices, subsampleIndices);
 
     Dataset<Points> outPoints;
     if (!inplace) {
@@ -160,7 +183,7 @@ void GradientSurferTransformationPlugin::transformSubsampleByPoints()
             std::vector<int> childDimIndices(childNumDims);
             std::iota(childDimIndices.begin(), childDimIndices.end(), 0);
             std::vector<float> childData(subsampleIndices.size() * childNumDims);
-            fullChildPoints->populateDataForDimensions(childData, childDimIndices, subsampleIndices);
+            gradient_surfer_transformation::streaming::populateDataForDimensions(fullChildPoints, childData, childDimIndices, subsampleIndices);
 
             if (!inplace) {
                 Dataset<Points> newChildPoints = mv::data().createDerivedDataset(child->getGuiName(), outPoints);
@@ -393,7 +416,7 @@ void GradientSurferTransformationPlugin::transformSubsampleByCluster()
     std::iota(dimIndices.begin(), dimIndices.end(), 0);
 
     std::vector<float> subsampleData(subsampleIndices.size() * numDims);
-    points->populateDataForDimensions(subsampleData, dimIndices, subsampleIndices);
+    gradient_surfer_transformation::streaming::populateDataForDimensions(points, subsampleData, dimIndices, subsampleIndices);
 
     Dataset<Points> outPoints;
     if (!inplace) {
@@ -427,7 +450,7 @@ void GradientSurferTransformationPlugin::transformSubsampleByCluster()
             std::vector<int> childDimIndices(childNumDims);
             std::iota(childDimIndices.begin(), childDimIndices.end(), 0);
             std::vector<float> childData(subsampleIndices.size() * childNumDims);
-            fullChildPoints->populateDataForDimensions(childData, childDimIndices, subsampleIndices);
+            gradient_surfer_transformation::streaming::populateDataForDimensions(fullChildPoints, childData, childDimIndices, subsampleIndices);
 
             if (!inplace) {
                 Dataset<Points> newChildPoints = mv::data().createDerivedDataset(child->getGuiName(), outPoints);
@@ -511,13 +534,9 @@ void GradientSurferTransformationPlugin::transformDimensionRemove()
 
     datasetTask.setName("Transforming");
 
-
     datasetTask.setProgressDescription(QString("Removing dimensions."));
 
     removeDimensions(points, datasetTask);
-
-
-
 
 }
 void GradientSurferTransformationPlugin::transformMultiDatasetPointMerge()
@@ -628,7 +647,6 @@ void GradientSurferTransformationPlugin::transformMultiDatasetPointMerge()
         .arg(toDataset->getGuiName(), fromDataset->getGuiName())
     );
 
-
     int numPointsTo = toDataset->getNumPoints();
     int numPointsFrom = fromDataset->getNumPoints();
     int numDimsTo = toDataset->getNumDimensions();
@@ -710,15 +728,13 @@ void GradientSurferTransformationPlugin::transformMultiDatasetPointMerge()
     auto dimensionNamesTo = toDataset->getDimensionNames();
     auto dimensionNamesFrom = fromDataset->getDimensionNames();
 
-
-    fromDataset->populateDataForDimensions(dataFrom, dimensionIndicesFrom, mappedPointIndicesFrom);
+    gradient_surfer_transformation::streaming::populateDataForDimensions(fromDataset, dataFrom, dimensionIndicesFrom, mappedPointIndicesFrom);
 
     // Merge data
     if (keepBoth) {
-        toDataset->populateDataForDimensions(dataTo, dimensionIndicesTo, mappedPointIndicesTo);
+        gradient_surfer_transformation::streaming::populateDataForDimensions(toDataset, dataTo, dimensionIndicesTo, mappedPointIndicesTo);
 
         mergedData.resize(mappedPointIndicesTo.size() * (numDimsTo + numDimsFrom), 0.0f);
-
 
         for (size_t i = 0; i < mappedPointIndicesTo.size(); ++i) {
             // Copy "to" data
@@ -787,7 +803,7 @@ void GradientSurferTransformationPlugin::transformMultiDatasetPointMerge()
                 // Prepare the output buffer for the child dataset
                 std::vector<float> childClusterData(mappedIndicesSize * childNumDimensions);
                 // Use mappedPointIndicesTo to select the correct rows from the child dataset
-                fullChildPoints->populateDataForDimensions(childClusterData, childDimensionIndices, mappedPointIndicesTo);
+                gradient_surfer_transformation::streaming::populateDataForDimensions(fullChildPoints, childClusterData, childDimensionIndices, mappedPointIndicesTo);
                 childClusterPoints->setData(childClusterData.data(), mappedIndicesSize, childNumDimensions);
                 childClusterPoints->setDimensionNames(fullChildPoints->getDimensionNames());
                 mv::events().notifyDatasetAdded(childClusterPoints);
@@ -823,7 +839,6 @@ void GradientSurferTransformationPlugin::transformMultiDatasetPointMerge()
             }
         }
     }
-
 
     datasetTask.setProgressDescription("Merging complete for current datasets");
     datasetTask.setProgress(1.0f);
@@ -875,18 +890,20 @@ void GradientSurferTransformationPlugin::transformMultiDatasetRowNormalize()
             largestDatasetRows = datasetRows;
             largestDatasetColumns = datasetColumns;
         }
-        const std::size_t childCount = static_cast<std::size_t>(datasetRows) * static_cast<std::size_t>(datasetColumns);
-        for (size_t i = 0; i < childCount; ++i) {
-            float value = child->getValueAt(i);
-            if (value < globalMin) globalMin = value;
-            if (value > globalMax) globalMax = value;
-            if (std::abs(value) > maxAbs) maxAbs = std::abs(value);
-            if (method == "L1")
-                norm += std::abs(value);
-            else
-                norm += value * value;
-            mean += value;
-            ++totalCount;
+        for (int column = 0; column < datasetColumns; ++column) {
+            std::vector<float> columnValues;
+            child->extractDataForDimension(columnValues, column);
+            for (const float value : columnValues) {
+                if (value < globalMin) globalMin = value;
+                if (value > globalMax) globalMax = value;
+                if (std::abs(value) > maxAbs) maxAbs = std::abs(value);
+                if (method == "L1")
+                    norm += std::abs(value);
+                else
+                    norm += value * value;
+                mean += value;
+                ++totalCount;
+            }
         }
     }
 
@@ -900,10 +917,11 @@ void GradientSurferTransformationPlugin::transformMultiDatasetRowNormalize()
         for (const mv::Dataset<Points>& child : getInputDatasets()) {
             if (!child.isValid())
                 continue;
-            const std::size_t childCount = static_cast<std::size_t>(child->getNumPoints()) * static_cast<std::size_t>(child->getNumDimensions());
-            for (size_t i = 0; i < childCount; ++i) {
-                float value = child->getValueAt(i);
-                sumSq += (value - mean) * (value - mean);
+            for (int column = 0; column < child->getNumDimensions(); ++column) {
+                std::vector<float> columnValues;
+                child->extractDataForDimension(columnValues, column);
+                for (const float value : columnValues)
+                    sumSq += (value - mean) * (value - mean);
             }
         }
         stddev = std::sqrt(sumSq / static_cast<float>(totalCount));
@@ -979,7 +997,7 @@ void GradientSurferTransformationPlugin::transformMultiDatasetRowNormalize()
         std::vector<int> dimensionIndices;
         for (int i = 0; i < numDims; i++)
             dimensionIndices.push_back(i);
-        points->populateDataForDimensions(data, dimensionIndices);
+        gradient_surfer_transformation::streaming::populateDataForDimensions(points, data, dimensionIndices);
         normalizeVector(data, method.toStdString(), globalMin, globalMax, norm, mean, stddev, maxAbs, scale);
 
         if (dtype == "bfloat16") {
@@ -1034,14 +1052,11 @@ void GradientSurferTransformationPlugin::transformRowNormalize()
 
     datasetTask.setName("Transforming");
 
-
     datasetTask.setProgressDescription(QString("Normalizing rows."));
 
     normalizeRows(points, datasetTask);
 
-
 }
-
 
 void GradientSurferTransformationPlugin::transformRemoveZeroColumns()
 {
@@ -1080,7 +1095,7 @@ void GradientSurferTransformationPlugin::copyDataset(
     QString newName = points->getGuiName() + "/copy";
     if (dtype == "bfloat16") {
         std::vector<float> data(numPoints * numDims);
-        points->populateDataForDimensions(data, dimensionIndices);
+        gradient_surfer_transformation::streaming::populateDataForDimensions(points, data, dimensionIndices);
         std::vector<biovault::bfloat16_t> outData(data.size());
         for (size_t i = 0; i < data.size(); ++i)
             outData[i] = static_cast<biovault::bfloat16_t>(data[i]);
@@ -1089,7 +1104,7 @@ void GradientSurferTransformationPlugin::copyDataset(
     }
     else {
         std::vector<float> data(numPoints * numDims);
-        points->populateDataForDimensions(data, dimensionIndices);
+        gradient_surfer_transformation::streaming::populateDataForDimensions(points, data, dimensionIndices);
         newPoints = mv::data().createDataset("Points", newName);
         newPoints->setData(data.data(), numPoints, numDims);
     }
@@ -1112,7 +1127,7 @@ void GradientSurferTransformationPlugin::copyDataset(
                 QString childName = child->getGuiName();
                 if (dtype == "bfloat16") {
                     std::vector<float> childData(childNumPoints * childNumDims);
-                    fullChildPoints->populateDataForDimensions(childData, childDimIndices);
+                    gradient_surfer_transformation::streaming::populateDataForDimensions(fullChildPoints, childData, childDimIndices);
                     std::vector<biovault::bfloat16_t> outChildData(childData.size());
                     for (size_t i = 0; i < childData.size(); ++i)
                         outChildData[i] = static_cast<biovault::bfloat16_t>(childData[i]);
@@ -1124,7 +1139,7 @@ void GradientSurferTransformationPlugin::copyDataset(
                 }
                 else {
                     std::vector<float> childData(childNumPoints * childNumDims);
-                    fullChildPoints->populateDataForDimensions(childData, childDimIndices);
+                    gradient_surfer_transformation::streaming::populateDataForDimensions(fullChildPoints, childData, childDimIndices);
                     Dataset<Points> newChildPoints = mv::data().createDerivedDataset(childName, newPoints);
                     newChildPoints->setData(childData.data(), childNumPoints, childNumDims);
                     newChildPoints->setDimensionNames(fullChildPoints->getDimensionNames());
@@ -1216,7 +1231,7 @@ void GradientSurferTransformationPlugin::removeZeroColumns(mv::Dataset<Points>& 
     std::vector<int> dimensionIndices;
     for (int i = 0; i < numDims; i++)
         dimensionIndices.push_back(i);
-    points->populateDataForDimensions(data, dimensionIndices);
+    gradient_surfer_transformation::streaming::populateDataForDimensions(points, data, dimensionIndices);
     // Step 6: Identify zero columns
     std::vector<bool> isZeroColumn(numDims, true);
     for (int i = 0; i < numPoints; ++i) {
@@ -1324,8 +1339,6 @@ void GradientSurferTransformationPlugin::transformCluster()
     {
         createDatasetsSingleInitCluster(points, datasetTask);
     }
-
-
 
 }
 
@@ -1511,8 +1524,6 @@ void GradientSurferTransformationPlugin::createDatasetsPointSplit(mv::Dataset<Po
                         exampleValues.insert(dimensionData.at(i));
                     }
 
-
-
                     float defaultValue = (minValue != maxValue) ? (minValue + maxValue) / 2.0f : minValue;
                     TransformationParamDialog paramDialog(minValue, maxValue, defaultValue, exampleValues);
                     if (paramDialog.exec() != QDialog::Accepted) {
@@ -1664,7 +1675,7 @@ void GradientSurferTransformationPlugin::normalizeRows(mv::Dataset<Points>& poin
 
     std::vector<int> dimensionIndices(numDims);
     std::iota(dimensionIndices.begin(), dimensionIndices.end(), 0);
-    points->populateDataForDimensions(data, dimensionIndices);
+    gradient_surfer_transformation::streaming::populateDataForDimensions(points, data, dimensionIndices);
 
     // Step 6: Normalize (row-wise or global)
     bool isRowWise = (method == "CPM" ||
@@ -1877,7 +1888,7 @@ void GradientSurferTransformationPlugin::removeDimensions(mv::Dataset<Points>& p
     if (selectedType == "bfloat16")
     {
         std::vector<biovault::bfloat16_t> newData(numPoints * numDims);
-        points->populateDataForDimensions(newData, indicesToKeep);
+        gradient_surfer_transformation::streaming::populateDataForDimensions(points, newData, indicesToKeep);
 
         if (!dialog.isInplace()) {
             QString newName = points->getGuiName() + (keepSelected ? "/kept_dims" : "/removed_dims");
@@ -1898,7 +1909,7 @@ void GradientSurferTransformationPlugin::removeDimensions(mv::Dataset<Points>& p
     else // default: float
     {
         std::vector<float> newData(numPoints * numDims);
-        points->populateDataForDimensions(newData, indicesToKeep);
+        gradient_surfer_transformation::streaming::populateDataForDimensions(points, newData, indicesToKeep);
 
         if (!dialog.isInplace()) {
             QString newName = points->getGuiName() + (keepSelected ? "/kept_dims" : "/removed_dims");
@@ -1990,7 +2001,6 @@ void GradientSurferTransformationPlugin::setType(const QString& type)
     _transformationNumber = temp.split(":").first().toInt();
     _splitNameSelection = temp.split(":").last().trimmed();
 }
-
 
 // =============================================================================
 // Plugin Factory 
@@ -2361,7 +2371,7 @@ void GradientSurferTransformationPlugin::createDatasets()
 
     // Extract and set the data for the selected cluster indices
     std::vector<float> clusterPointsData(_splitIndices.size() * numDimensions);
-    inputPointsDataset->populateDataForDimensions(clusterPointsData, allDimensionIndices, _splitIndices);
+    gradient_surfer_transformation::streaming::populateDataForDimensions(inputPointsDataset, clusterPointsData, allDimensionIndices, _splitIndices);
     clusterPointsDataset->setData(clusterPointsData.data(), _splitIndices.size(), numDimensions);
     clusterPointsDataset->setDimensionNames(dimensionNames);
     datasetsToNotify.push_back(clusterPointsDataset);
@@ -2395,7 +2405,7 @@ void GradientSurferTransformationPlugin::createDatasets()
             std::iota(childDimensionIndices.begin(), childDimensionIndices.end(), 0);
 
             std::vector<float> childClusterData(_splitIndices.size() * childNumDimensions);
-            fullChildPoints->populateDataForDimensions(childClusterData, childDimensionIndices, _splitIndices);
+            gradient_surfer_transformation::streaming::populateDataForDimensions(fullChildPoints, childClusterData, childDimensionIndices, _splitIndices);
             childClusterPoints->setData(childClusterData.data(), _splitIndices.size(), childNumDimensions);
             childClusterPoints->setDimensionNames(fullChildPoints->getDimensionNames());
             datasetsToNotify.push_back(childClusterPoints);
