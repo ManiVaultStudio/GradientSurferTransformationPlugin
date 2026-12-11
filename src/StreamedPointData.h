@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <limits>
 #include <stdexcept>
 #include <type_traits>
 #include <vector>
@@ -120,14 +119,23 @@ void copyDataForDimensions(const PointDataset& points, ResultContainer& output, 
         rawRows.push_back(rawRow);
     }
 
+    for (const auto dimensionValue : dimensions) {
+        if constexpr (std::is_signed_v<std::remove_cvref_t<decltype(dimensionValue)>>) {
+            if (dimensionValue < 0)
+                throw std::out_of_range("Requested point-data dimension cannot be negative");
+        }
+        if (static_cast<std::uint64_t>(dimensionValue) >= points->getNumDimensions())
+            throw std::out_of_range("Requested point-data dimension is outside the dataset");
+    }
+
     const auto fullPoints = points->getFullDataset<Points>();
     for (std::size_t columnIndex = 0; columnIndex < columnCount; ++columnIndex) {
         const auto dimension = static_cast<int>(dimensions[columnIndex]);
         std::size_t outputRow = 0;
         fullPoints->visitColumns(static_cast<std::uint64_t>(dimension), 1, rawRows, [&](const PointDataAccessView& view) {
+            if (view.columns != 1 || outputRow > rows.size() || view.rows > rows.size() - outputRow)
+                throw std::runtime_error("Selected point-data access returned an invalid shape");
             for (std::uint64_t row = 0; row < view.rows; ++row) {
-                if (outputRow >= rows.size() || view.columns != 1)
-                    throw std::runtime_error("Selected point-data access returned an invalid shape");
                 output[outputRow * columnCount + columnIndex] = static_cast<typename ResultContainer::value_type>(readValue(view, row));
                 ++outputRow;
             }
