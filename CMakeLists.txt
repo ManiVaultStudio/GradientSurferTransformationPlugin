@@ -42,7 +42,7 @@ set(PLUGIN_SOURCES
     src/GradientSurferTransformationDialogs.h
     src/GradientSurferTransformationUtils.h
     src/GradientSurferTransformationUtils.cpp
-    src/StreamedPointData.h
+    src/RawPointSelection.h
     PluginInfo.json
 )
 
@@ -118,3 +118,14 @@ if(MV_BUILD_TESTING)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+# Shared generic utilities for ManiVault PointData streaming.
+if(NOT TARGET ManiVaultStudio::StreamedPointData)
+    include(FetchContent)
+    FetchContent_Declare(ManiVaultStudioStreamedPointData
+        GIT_REPOSITORY https://github.com/sbvis/manivault-studio-streamed-point-data.git
+        GIT_TAG abfd4672aa85428b7bf987abc9215f7f20ad4467
+    )
+    FetchContent_MakeAvailable(ManiVaultStudioStreamedPointData)
+endif()
+target_link_libraries(${PROJECT_NAME} PRIVATE ManiVaultStudio::StreamedPointData)

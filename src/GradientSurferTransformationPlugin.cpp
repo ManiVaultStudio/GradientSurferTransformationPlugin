@@ -1,5 +1,5 @@
 #include "GradientSurferTransformationPlugin.h"
-#include "StreamedPointData.h"
+#include "RawPointSelection.h"
 
 #include "GradientSurferTransformationDialogs.h"
 
