@@ -45,7 +45,7 @@ void copyDataForDimensions(const PointDataset& points, ResultContainer& output, 
         rawRows.push_back(rawRow);
     }
 
-    const auto fullPoints = points->getFullDataset<Points>();
+    const auto fullPoints = points->template getFullDataset<Points>();
     mv::streamed_point_data::copyDataForDimensions(fullPoints, output, dimensions, rawRows);
 }
 } // namespace gradient_surfer_transformation::streaming
