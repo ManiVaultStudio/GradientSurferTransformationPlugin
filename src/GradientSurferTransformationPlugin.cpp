@@ -149,7 +149,7 @@ void GradientSurferTransformationPlugin::transformSubsampleByPoints()
     std::iota(dimIndices.begin(), dimIndices.end(), 0);
 
     std::vector<float> subsampleData(subsampleIndices.size() * numDims);
-    gradient_surfer_transformation::streaming::copyDataForDimensions(points, subsampleData, dimIndices, subsampleIndices);
+    gradient_surfer_transformation::streaming::copyRawRowsForDimensions(points, subsampleData, dimIndices, subsampleIndices);
 
     Dataset<Points> outPoints;
     if (!inplace) {
@@ -183,7 +183,7 @@ void GradientSurferTransformationPlugin::transformSubsampleByPoints()
             std::vector<int> childDimIndices(childNumDims);
             std::iota(childDimIndices.begin(), childDimIndices.end(), 0);
             std::vector<float> childData(subsampleIndices.size() * childNumDims);
-            gradient_surfer_transformation::streaming::copyDataForDimensions(fullChildPoints, childData, childDimIndices, subsampleIndices);
+            gradient_surfer_transformation::streaming::copyRawRowsForDimensions(fullChildPoints, childData, childDimIndices, subsampleIndices);
 
             if (!inplace) {
                 Dataset<Points> newChildPoints = mv::data().createDerivedDataset(child->getGuiName(), outPoints);
@@ -416,7 +416,7 @@ void GradientSurferTransformationPlugin::transformSubsampleByCluster()
     std::iota(dimIndices.begin(), dimIndices.end(), 0);
 
     std::vector<float> subsampleData(subsampleIndices.size() * numDims);
-    gradient_surfer_transformation::streaming::copyDataForDimensions(points, subsampleData, dimIndices, subsampleIndices);
+    gradient_surfer_transformation::streaming::copyRawRowsForDimensions(points, subsampleData, dimIndices, subsampleIndices);
 
     Dataset<Points> outPoints;
     if (!inplace) {
@@ -450,7 +450,7 @@ void GradientSurferTransformationPlugin::transformSubsampleByCluster()
             std::vector<int> childDimIndices(childNumDims);
             std::iota(childDimIndices.begin(), childDimIndices.end(), 0);
             std::vector<float> childData(subsampleIndices.size() * childNumDims);
-            gradient_surfer_transformation::streaming::copyDataForDimensions(fullChildPoints, childData, childDimIndices, subsampleIndices);
+            gradient_surfer_transformation::streaming::copyRawRowsForDimensions(fullChildPoints, childData, childDimIndices, subsampleIndices);
 
             if (!inplace) {
                 Dataset<Points> newChildPoints = mv::data().createDerivedDataset(child->getGuiName(), outPoints);
@@ -728,11 +728,11 @@ void GradientSurferTransformationPlugin::transformMultiDatasetPointMerge()
     auto dimensionNamesTo = toDataset->getDimensionNames();
     auto dimensionNamesFrom = fromDataset->getDimensionNames();
 
-    gradient_surfer_transformation::streaming::copyDataForDimensions(fromDataset, dataFrom, dimensionIndicesFrom, mappedPointIndicesFrom);
+    gradient_surfer_transformation::streaming::copyRawRowsForDimensions(fromDataset, dataFrom, dimensionIndicesFrom, mappedPointIndicesFrom);
 
     // Merge data
     if (keepBoth) {
-        gradient_surfer_transformation::streaming::copyDataForDimensions(toDataset, dataTo, dimensionIndicesTo, mappedPointIndicesTo);
+        gradient_surfer_transformation::streaming::copyRawRowsForDimensions(toDataset, dataTo, dimensionIndicesTo, mappedPointIndicesTo);
 
         mergedData.resize(mappedPointIndicesTo.size() * (numDimsTo + numDimsFrom), 0.0f);
 
@@ -803,7 +803,7 @@ void GradientSurferTransformationPlugin::transformMultiDatasetPointMerge()
                 // Prepare the output buffer for the child dataset
                 std::vector<float> childClusterData(mappedIndicesSize * childNumDimensions);
                 // Use mappedPointIndicesTo to select the correct rows from the child dataset
-                gradient_surfer_transformation::streaming::copyDataForDimensions(fullChildPoints, childClusterData, childDimensionIndices, mappedPointIndicesTo);
+                gradient_surfer_transformation::streaming::copyRawRowsForDimensions(fullChildPoints, childClusterData, childDimensionIndices, mappedPointIndicesTo);
                 childClusterPoints->setData(childClusterData.data(), mappedIndicesSize, childNumDimensions);
                 childClusterPoints->setDimensionNames(fullChildPoints->getDimensionNames());
                 mv::events().notifyDatasetAdded(childClusterPoints);
@@ -2371,7 +2371,7 @@ void GradientSurferTransformationPlugin::createDatasets()
 
     // Extract and set the data for the selected cluster indices
     std::vector<float> clusterPointsData(_splitIndices.size() * numDimensions);
-    gradient_surfer_transformation::streaming::copyDataForDimensions(inputPointsDataset, clusterPointsData, allDimensionIndices, _splitIndices);
+    gradient_surfer_transformation::streaming::copyRawRowsForDimensions(inputPointsDataset, clusterPointsData, allDimensionIndices, _splitIndices);
     clusterPointsDataset->setData(clusterPointsData.data(), _splitIndices.size(), numDimensions);
     clusterPointsDataset->setDimensionNames(dimensionNames);
     datasetsToNotify.push_back(clusterPointsDataset);
@@ -2405,7 +2405,7 @@ void GradientSurferTransformationPlugin::createDatasets()
             std::iota(childDimensionIndices.begin(), childDimensionIndices.end(), 0);
 
             std::vector<float> childClusterData(_splitIndices.size() * childNumDimensions);
-            gradient_surfer_transformation::streaming::copyDataForDimensions(fullChildPoints, childClusterData, childDimensionIndices, _splitIndices);
+            gradient_surfer_transformation::streaming::copyRawRowsForDimensions(fullChildPoints, childClusterData, childDimensionIndices, _splitIndices);
             childClusterPoints->setData(childClusterData.data(), _splitIndices.size(), childNumDimensions);
             childClusterPoints->setDimensionNames(fullChildPoints->getDimensionNames());
             datasetsToNotify.push_back(childClusterPoints);

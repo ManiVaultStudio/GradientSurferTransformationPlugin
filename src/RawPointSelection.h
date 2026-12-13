@@ -10,24 +10,12 @@
 
 namespace gradient_surfer_transformation::streaming
 {
-using mv::streamed_point_data::decodeValue;
-using mv::streamed_point_data::readValue;
-
-template<typename PointDataset, typename ResultContainer>
-void copyColumn(const PointDataset& points, ResultContainer& output, const int dimension)
-{
-    mv::streamed_point_data::copyColumn(points, output, dimension);
-}
-
-template<typename PointDataset, typename ResultContainer, typename Dimensions>
-void copyDataForDimensions(const PointDataset& points, ResultContainer& output, const Dimensions& dimensions)
-{
-    mv::streamed_point_data::copyDataForDimensions(points, output, dimensions);
-}
+using mv::streamed_point_data::copyColumn;
+using mv::streamed_point_data::copyDataForDimensions;
 
 /** Copies dimensions for raw PointData row IDs selected by this plugin. */
 template<typename PointDataset, typename ResultContainer, typename Dimensions, typename Rows>
-void copyDataForDimensions(const PointDataset& points, ResultContainer& output, const Dimensions& dimensions, const Rows& rows)
+void copyRawRowsForDimensions(const PointDataset& points, ResultContainer& output, const Dimensions& dimensions, const Rows& rows)
 {
     if (!points.isValid())
         throw std::invalid_argument("Cannot read an invalid point dataset");
